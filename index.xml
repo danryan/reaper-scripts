@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<index version="1" name="reaper-scripts" commit="cc1bf1359cfe5b2709b50e1f342347450fdc728c">
+  <category name="sends">
+    <reapack name="sends_panel.lua" type="script" desc="Sends: panel with the send tracks, and a script that moves them into a folder">
+      <version name="1.0" author="danryan" time="2026-12-31T17:24:31Z">
+        <changelog><![CDATA[First version]]></changelog>
+        <source main="main">https://github.com/danryan/reaper-scripts/raw/cc1bf1359cfe5b2709b50e1f342347450fdc728c/sends/sends_panel.lua</source>
+        <source main="main" file="sends_convert_project.lua">https://github.com/danryan/reaper-scripts/raw/cc1bf1359cfe5b2709b50e1f342347450fdc728c/sends/sends_convert_project.lua</source>
+      </version>
+    </reapack>
+  </category>
+</index>
