@@ -260,19 +260,19 @@ local function test_startup()
   r.Main_OnCommand(40702, 0) -- Track: Insert new track at end of track list
   local new = r.GetSelectedTrack(0, 0)
   check("new track at the end lands after the folder", val(new, "IP_TRACKNUMBER") == 8, val(new, "IP_TRACKNUMBER"))
-  panel.keep_last()
+  panel.update()
   check("then the folder moves behind it", names() == "media 1,media 2,," .. SENDS and intact(), names())
   check("new track stays selected", r.CountSelectedTracks(0) == 1 and r.GetSelectedTrack(0, 0) == new)
   check("same sound after the move", same_sound(before, render("after")))
-  r.Main_OnCommand(40029, 0) panel.keep_last() -- undo
+  r.Main_OnCommand(40029, 0) panel.update() -- undo
   check("one undo removes the new track", names() == "media 1,media 2," .. SENDS and intact(), names())
-  r.Main_OnCommand(40030, 0) panel.keep_last() -- redo
+  r.Main_OnCommand(40030, 0) panel.update() -- redo
   check("redo brings it back before the folder", names() == "media 1,media 2,," .. SENDS and intact(), names())
 
   template()
   r.SetMediaTrackInfo_Value(find("media 1"), "I_FOLDERDEPTH", 1) -- a folder that nobody closed takes everything after it
   check("open folder takes Sends in", r.GetParentTrack(find("Sends")) == find("media 1"))
-  panel.keep_last()
+  panel.update()
   check("Sends leaves the open folder", intact() and r.GetParentTrack(find("media 2")) == find("media 1"), names())
 
   template()
@@ -280,15 +280,61 @@ local function test_startup()
   r.InsertTrackAtIndex(8, false)
   r.SetMediaTrackInfo_Value(r.GetTrack(0, 7), "I_FOLDERDEPTH", 1)
   r.SetMediaTrackInfo_Value(r.GetTrack(0, 8), "I_FOLDERDEPTH", -1)
-  panel.keep_last()
+  panel.update()
   check("a folder after Sends keeps its tracks", names() == "media 1,media 2,,," .. SENDS and intact()
     and r.GetParentTrack(r.GetTrack(0, 3)) == r.GetTrack(0, 2), names())
 
   template()
   r.SetMediaTrackInfo_Value(find("Sends"), "B_SHOWINTCP", 1)
   r.InsertTrackAtIndex(7, false)
-  panel.keep_last()
+  panel.update()
   check("a visible folder is left where it is", names() == "media 1,media 2," .. SENDS .. ",", names())
+
+  -- New tracks get silent sends
+  local function sends(t)
+    local list = {}
+    for i = 0, r.GetTrackNumSends(t, 0) - 1 do
+      local dest = r.GetTrackSendInfo_Value(t, 0, i, "P_DESTTRACK")
+      list[#list + 1] = name_of(dest) .. (r.GetTrackSendInfo_Value(t, 0, i, "D_VOL") == 0 and "" or "!")
+    end
+    return table.concat(list, ",")
+  end
+  local ALL = "Compression,Reverb,Delay,Chorus"
+  template()
+  r.InsertTrackAtIndex(2, true)
+  r.Undo_OnStateChangeEx2(0, "Prepare the test", -1, -1)
+  panel.update() -- first look at this project: nothing is new
+  check("tracks of an opened project are left alone", sends(r.GetTrack(0, 2)) == "", sends(r.GetTrack(0, 2)))
+  r.SetOnlyTrackSelected(find("media 1"))
+  r.Main_OnCommand(40001, 0) -- Track: Insert new track
+  panel.update()
+  new = r.GetSelectedTrack(0, 0)
+  check("new track gets four silent sends", new ~= find("media 1") and sends(new) == ALL, sends(new))
+  r.Main_OnCommand(40702, 0) -- at the end
+  panel.update()
+  check("new track at the end gets them too", sends(r.GetTrack(0, 4)) == ALL and intact() and val(find("Sends"), "IP_TRACKNUMBER") == 6, names())
+  check("send tracks and the folder get none", sends(find("Sends")) .. sends(find("Reverb")) == "")
+  r.Main_OnCommand(40029, 0) panel.update() -- undo
+  check("one undo removes track, sends and move", r.CountTracks(0) == 9 and intact(), names())
+  r.Main_OnCommand(40030, 0) panel.update() -- redo
+  check("redo brings back track and sends", r.CountTracks(0) == 10 and sends(r.GetTrack(0, 4)) == ALL and intact(), names())
+  r.SetOnlyTrackSelected(find("media 1"))
+  r.Main_OnCommand(40062, 0) -- Track: Duplicate tracks
+  panel.update()
+  local copies = 0
+  for i = 0, r.CountTracks(0) - 1 do
+    local t = r.GetTrack(0, i)
+    if name_of(t) == "media 1" and r.GetTrackNumSends(t, 0) == 4 then copies = copies + 1 end
+  end
+  check("a duplicate has each send once", copies == 2, copies)
+  r.RemoveTrackSend(new, 0, 1)
+  r.Undo_OnStateChangeEx2(0, "Remove a send", -1, -1)
+  panel.update()
+  check("a send that was removed stays removed", sends(new) == "Compression,Delay,Chorus", sends(new))
+  r.SetOnlyTrackSelected(new)
+  r.SetTrackSelected(find("Reverb"), true)
+  panel.add_to_selected()
+  check("menu adds missing sends to selected tracks only", sends(new) == ALL and sends(find("Reverb")) == "", sends(new))
 end
 
 local function start()
