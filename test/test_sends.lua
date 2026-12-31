@@ -242,6 +242,53 @@ local function test_startup()
   r.SetMediaTrackInfo_Value(find("Reverb"), "I_FOLDERDEPTH", -1)
   local list = panel.find_tracks()
   check("panel: folder and its tracks only", #list == 3 and list[1] == find("Sends") and list[3] == find("Reverb"), #list)
+
+  -- The folder stays last
+  local SENDS = "Sends,Compression,Reverb,Delay,Chorus"
+  local function template()
+    build({ "Compression", "Reverb", "Delay", "Chorus", "------", "media 1", "media 2" })
+    convert()
+    r.Undo_OnStateChangeEx2(0, "Prepare the test", -1, -1)
+  end
+  local function level(t) return val(find(t), "I_FOLDERDEPTH") end
+  local function intact()
+    return r.GetParentTrack(find("Sends")) == nil and level("Sends") == 1 and level("Chorus") == -1
+      and r.GetParentTrack(find("Compression")) == find("Sends") and r.GetParentTrack(find("Chorus")) == find("Sends")
+  end
+  template()
+  before = render("before")
+  r.Main_OnCommand(40702, 0) -- Track: Insert new track at end of track list
+  local new = r.GetSelectedTrack(0, 0)
+  check("new track at the end lands after the folder", val(new, "IP_TRACKNUMBER") == 8, val(new, "IP_TRACKNUMBER"))
+  panel.keep_last()
+  check("then the folder moves behind it", names() == "media 1,media 2,," .. SENDS and intact(), names())
+  check("new track stays selected", r.CountSelectedTracks(0) == 1 and r.GetSelectedTrack(0, 0) == new)
+  check("same sound after the move", same_sound(before, render("after")))
+  r.Main_OnCommand(40029, 0) panel.keep_last() -- undo
+  check("one undo removes the new track", names() == "media 1,media 2," .. SENDS and intact(), names())
+  r.Main_OnCommand(40030, 0) panel.keep_last() -- redo
+  check("redo brings it back before the folder", names() == "media 1,media 2,," .. SENDS and intact(), names())
+
+  template()
+  r.SetMediaTrackInfo_Value(find("media 1"), "I_FOLDERDEPTH", 1) -- a folder that nobody closed takes everything after it
+  check("open folder takes Sends in", r.GetParentTrack(find("Sends")) == find("media 1"))
+  panel.keep_last()
+  check("Sends leaves the open folder", intact() and r.GetParentTrack(find("media 2")) == find("media 1"), names())
+
+  template()
+  r.InsertTrackAtIndex(7, false)
+  r.InsertTrackAtIndex(8, false)
+  r.SetMediaTrackInfo_Value(r.GetTrack(0, 7), "I_FOLDERDEPTH", 1)
+  r.SetMediaTrackInfo_Value(r.GetTrack(0, 8), "I_FOLDERDEPTH", -1)
+  panel.keep_last()
+  check("a folder after Sends keeps its tracks", names() == "media 1,media 2,,," .. SENDS and intact()
+    and r.GetParentTrack(r.GetTrack(0, 3)) == r.GetTrack(0, 2), names())
+
+  template()
+  r.SetMediaTrackInfo_Value(find("Sends"), "B_SHOWINTCP", 1)
+  r.InsertTrackAtIndex(7, false)
+  panel.keep_last()
+  check("a visible folder is left where it is", names() == "media 1,media 2," .. SENDS .. ",", names())
 end
 
 local function start()

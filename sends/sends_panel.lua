@@ -1,7 +1,7 @@
 -- @description Sends: panel with the send tracks, and a script that moves them into a folder
 -- @author danryan
--- @version 1.0.1
--- @changelog Convert action: the Sends folder starts at 0 dB, also when new tracks have another default level
+-- @version 1.1
+-- @changelog The panel keeps the hidden Sends folder last when you add tracks
 -- @provides [main] sends_convert_project.lua
 -- @about
 --   # Sends
@@ -35,7 +35,7 @@ local function vol_of(db) return db <= -149 and 0 or 10 ^ (db / 20) end
 local function db_text(db) return db <= -100 and "-inf" or ("%.1f"):format(db) end
 
 -- The folder and its direct and nested children, in track order
-local function find_tracks()
+local function find_tracks(with_folder)
   local list, depth = {}, nil
   for i = 0, r.CountTracks(0) - 1 do
     local t = r.GetTrack(0, i)
@@ -46,10 +46,70 @@ local function find_tracks()
       if depth <= 0 then break end
     elseif change == 1 and track_name(t) == FOLDER then
       depth = 1
-      if SHOW_FOLDER then list[1] = t end
+      if SHOW_FOLDER or with_folder then list[1] = t end
     end
   end
   return list, depth ~= nil
+end
+
+-- Moves the hidden folder back to the end when a track lands after it, for example after a
+-- double-click below the tracks. Leaves a visible folder where it is.
+local MOVED = "Keep the Sends folder last" -- name of the undo step
+local function move_last()
+  if r.GetPlayState() & 4 == 4 then return end -- recording
+  local group = find_tracks(true)
+  local folder = group[1]
+  if not folder or #group < 2 or r.GetMediaTrackInfo_Value(folder, "B_SHOWINTCP") == 1 then return end
+  local function depth(t) return r.GetMediaTrackInfo_Value(t, "I_FOLDERDEPTH") end
+  local function set_depth(t, value) r.SetMediaTrackInfo_Value(t, "I_FOLDERDEPTH", value) end
+  local first = r.GetMediaTrackInfo_Value(folder, "IP_TRACKNUMBER") - 1 -- index
+  local count = r.CountTracks(0)
+  local is_last = first + #group == count
+  if is_last and not r.GetParentTrack(folder) then return end
+
+  r.Undo_BeginBlock()
+  r.PreventUIRefresh(1)
+  -- Close the folder exactly after its last track
+  local inside = 0
+  for i = 1, #group - 1 do inside = inside + depth(group[i]) end
+  local extra = depth(group[#group]) + inside -- levels of outer folders that it also closed
+  set_depth(group[#group], -inside)
+  if first > 0 and extra ~= 0 then
+    local before = r.GetTrack(0, first - 1)
+    set_depth(before, depth(before) + extra)
+  end
+  if not is_last then
+    local selected = {}
+    for i = 0, r.CountSelectedTracks(0) - 1 do selected[i + 1] = r.GetSelectedTrack(0, i) end
+    r.SetOnlyTrackSelected(folder)
+    for _, t in ipairs(group) do r.SetTrackSelected(t, true) end
+    r.ReorderSelectedTracks(count, 0)
+    for _, t in ipairs(group) do r.SetTrackSelected(t, false) end
+    for _, t in ipairs(selected) do r.SetTrackSelected(t, true) end
+  end
+  -- Close folders that are still open before it
+  local index, open = r.GetMediaTrackInfo_Value(folder, "IP_TRACKNUMBER") - 1, 0
+  for i = 0, index - 1 do open = open + depth(r.GetTrack(0, i)) end
+  if open > 0 then
+    local before = r.GetTrack(0, index - 1)
+    set_depth(before, depth(before) - open)
+  end
+  r.PreventUIRefresh(-1)
+  r.TrackList_AdjustWindows(false)
+  r.Undo_EndBlock(MOVED, -1)
+end
+
+-- Call this after every change of the project. Undo and redo stop between the new track and
+-- the move. Go one step further in the same direction there, so that one undo takes back
+-- both. Moving the folder again would make undo impossible.
+local last_undo
+local function keep_last()
+  if r.Undo_CanRedo2(0) == MOVED then
+    if last_undo == MOVED then r.Undo_DoUndo2(0) else r.Undo_DoRedo2(0) end
+  else
+    move_last()
+  end
+  last_undo = r.Undo_CanUndo2(0)
 end
 
 -- Index of the send from a track to a bus, as the UI functions count it
@@ -265,13 +325,13 @@ end
 end
 
 if SENDS_TEST then
-  return { set_startup = set_startup, has_startup = has_startup, find_tracks = find_tracks }
+  return { set_startup = set_startup, has_startup = has_startup, find_tracks = find_tracks, keep_last = keep_last }
 end
 
 local _, _, _, command_id = r.get_action_context()
 local command = "_" .. (r.ReverseNamedCommandLookup(command_id) or "")
 
-local saved_dock
+local saved_dock, seen_project, seen_changes
 local last_docker -- docker to return to after undocking
 local function menu()
   local docked = gfx.dock(-1)
@@ -310,6 +370,11 @@ local function loop()
   end
 
   box(0, 0, gfx.w, gfx.h, theme("col_mixerbg", { .2, .2, .2 }))
+  local project, changes = r.EnumProjects(-1), r.GetProjectStateChangeCount(0)
+  if project ~= seen_project or changes ~= seen_changes then
+    seen_project, seen_changes = project, changes
+    keep_last()
+  end
   local tracks, found = find_tracks()
   if #tracks > 0 then
     local from = r.GetSelectedTrack(0, 0)

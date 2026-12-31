@@ -27,6 +27,7 @@ A panel with the tracks inside that folder. It finds the folder by name in which
 
 - Drag to change a level. Hold Ctrl, Cmd or Shift for fine moves. Double-click for 0 dB. The mouse wheel moves 1 dB.
 - Right-click to dock the panel, close it, or open it whenever Reaper starts. Drag its tab to another docker to move it.
+- While the panel is open, it moves the hidden `Sends` folder back to the end when a track lands after it. A folder that is visible in the track list stays where it is.
 - Run the action again to close the panel.
 - "Open when Reaper starts" adds an entry to `Scripts/__startup.lua`. Clear the check mark to remove it.
 
