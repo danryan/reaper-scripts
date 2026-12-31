@@ -137,6 +137,8 @@ local function run()
   check("converts", ok, message)
   check("order", names() == "media 1,media 2,media 3,Sends,Compression,Reverb,Delay,Chorus", names())
   check("same sound", same_sound(before, render("after")))
+  check("test setting: new tracks start at -6 dB", math.abs(val(find("media 1"), "D_VOL") - .5) < .001, val(find("media 1"), "D_VOL"))
+  check("folder at 0 dB", val(find("Sends"), "D_VOL") == 1, val(find("Sends"), "D_VOL"))
   check("automation moved", env and r.CountEnvelopePoints(r.GetTrackEnvelopeByName(find("Reverb"), "Volume")) >= 2, env)
   local parents, shown = 0, 0
   for _, n in ipairs({ "Sends", "Compression", "Reverb", "Delay", "Chorus" }) do

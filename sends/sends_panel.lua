@@ -1,7 +1,7 @@
 -- @description Sends: panel with the send tracks, and a script that moves them into a folder
 -- @author danryan
--- @version 1.0
--- @changelog First version
+-- @version 1.0.1
+-- @changelog Convert action: the Sends folder starts at 0 dB, also when new tracks have another default level
 -- @provides [main] sends_convert_project.lua
 -- @about
 --   # Sends

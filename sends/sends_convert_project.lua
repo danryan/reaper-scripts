@@ -98,7 +98,10 @@ local function rebuild(buses)
   r.InsertTrackAtIndex(count, false)
   local folder = r.GetTrack(0, count)
   r.GetSetMediaTrackInfo_String(folder, "P_NAME", FOLDER, true)
-  set(folder, "D_PANLAW", 1) -- a second pass through the project's pan law would lower the level
+  -- The sound of the send tracks must pass unchanged, whatever the defaults for new tracks are
+  for key, value in pairs({ D_VOL = 1, D_PAN = 0, D_WIDTH = 1, D_PANLAW = 1, B_MUTE = 0, B_PHASE = 0, B_MAINSEND = 1 }) do
+    set(folder, key, value)
+  end
   for _, bus in ipairs(buses) do
     set(folder, "I_NCHAN", math.max(get(folder, "I_NCHAN"), get(bus, "I_NCHAN")))
     if get(bus, "B_SOLO_DEFEAT") == 1 then set(folder, "B_SOLO_DEFEAT", 1) end
